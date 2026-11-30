@@ -49,7 +49,7 @@ cat pack_v3.tar.zst.part* | zstd -d | tar x          # -> pack_v3/（14 GB）
 python training/tools/slice_pack.py pack_v3 pack_main   # pack_main = 前 134,603 段
 ```
 
-起身动作在私有数据仓库的 `data/lafan_getups/` 和 `motions/` 里。
+部署用的起身动作在本仓库 [deploy/motions](../deploy/motions) 里；未加工的原始切片在私有数据仓库的 `data/lafan_getups/` 里。
 
 ## 3. 格式
 

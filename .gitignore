@@ -8,3 +8,4 @@ data/
 
 # deploy weights are published on purpose (2026-11-30)
 !deploy/policies/*.onnx
+!deploy/motions/*.npz

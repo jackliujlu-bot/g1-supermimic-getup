@@ -6,7 +6,7 @@
 </p>
 
 在 Unitree G1（29 自由度）上，用一个 SuperMimic 全身动作追踪器完成三件事：照着 LAFAN1 真人动作撑地起身、站立、跳舞。
-包括训练代码、仿真评测、真机部署代码、全部评测结果、训练曲线和踩坑记录。**部署权重（ONNX）已公开**，在 [deploy/policies](deploy/policies)；动作数据受数据集许可约束，不在本仓库里，见下文「数据、权重和许可」。
+包括训练代码、仿真评测、真机部署代码、全部评测结果、训练曲线和踩坑记录。**部署权重（ONNX）和部署用的参考动作都已公开**，在 [deploy/policies](deploy/policies) 和 [deploy/motions](deploy/motions)，下载后可以直接在仿真或真机上运行；训练数据包和训练快照受数据集许可约束，不在本仓库里，见下文「数据、权重和许可」。
 
 最终版本是 **v10**（2026-11-26）。仿真里在四种地面上都能稳定起身；同一天在真机上测了 4 次（3 次仰卧、1 次俯卧），**4/4 成功**，每次约 11–12 秒站稳。
 
@@ -94,10 +94,10 @@ bash stop_getup.sh         # 停止并把控制交还给宇树的 ai 服务
 
 ## 数据、权重和许可
 
-本仓库包含**部署用的 ONNX 权重**（[deploy/policies](deploy/policies)：v10 追踪器、两个归位策略、后空翻策略，仅供研究和非商业用途），**不包含**动作数据和训练快照：
+本仓库包含**部署用的 ONNX 权重**（[deploy/policies](deploy/policies)：v10 追踪器、两个归位策略、后空翻策略，仅供研究和非商业用途），以及**部署用的 7 个参考动作**（[deploy/motions](deploy/motions)，从下面两个数据集转换而来，按原许可使用），**不包含**训练数据包和训练快照：
 
 * **BONES-SEED**（[bones-studio/seed](https://huggingface.co/datasets/bones-studio/seed)）：使用自定义许可（BONES-SEED License），需要在 Hugging Face 上同意条款后才能下载。训练用的 `pack_main` / `pack_v3`，以及 `deploy/motions/` 里的 3 支测试舞蹈和 `getup_supine.npz`，都是从它转换出来的。
-* **LAFAN1**：CC BY-NC-ND 4.0，不允许分发改编后的版本。起身动作 `lafan_prone/supine.npz` 是从它切出来并重定向到 G1 的。
+* **LAFAN1**：CC BY-NC-ND 4.0，不允许分发改编后的版本。起身动作 `lafan_prone/supine.npz` 是从它切出来并重定向到 G1 的；公开在这里仅供研究和非商业用途，权利方要求时会移除。
 * **部署权重**（ONNX）是用以上数据训练的，2026-11-30 起公开在 [deploy/policies](deploy/policies)，使用时请遵守 LAFAN1（CC BY-NC-ND 4.0）和 BONES-SEED 的许可。训练快照（PyTorch checkpoint）仍只在私有仓库里。
 * 权重、数据包、训练日志和后空翻的全部快照放在私有仓库 `g1-supermimic-getup-data`，在它的 releases 里：`v10` 和 `flip-v1`。
 
@@ -106,6 +106,6 @@ bash stop_getup.sh         # 停止并把控制交还给宇树的 ai 服务
 1. 在 Hugging Face 同意 BONES-SEED 的条款，下载 `g1.tar.gz` 和 metadata。
 2. 获取 LAFAN1 的 G1 重定向 CSV（`fallAndGetUp*`）。
 3. 按 [docs/TRAINING.md](docs/TRAINING.md) 第 1 步运行 `convert_bones.py` → `filter_bones.py` → `fix_and_pack.py`，以及 `convert_lafan.py` → `make_lafan_getups.py`。
-4. 部署时把 `lafan_prone.npz`、`lafan_supine.npz` 放到 `deploy/motions/`。测试舞蹈可以用 `convert_bones.py` 从 BONES-SEED 转换对应片段（片段名见 `deploy/motions/` 的引用和评测结果）。
+4. 部署用的动作本仓库已附带（`deploy/motions/`）。换别的舞蹈：用 `convert_bones.py` 从 BONES-SEED 转换对应片段，放进 `deploy/motions/` 即可，不用重新导出 ONNX。
 
 依赖：[HybridRobotics/supermimic](https://github.com/HybridRobotics/supermimic) `5fb9229`、[HybridRobotics/mjlab_research](https://github.com/HybridRobotics/mjlab_research) `379c55e`（两者都没有修改，我们的改动都在 `training/tools` 里），Apache-2.0。

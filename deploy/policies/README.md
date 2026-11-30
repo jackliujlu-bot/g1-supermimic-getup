@@ -26,8 +26,8 @@ python3 run_g1.py --backend real --iface eth0 \
 先在仿真里跑：把 `--backend real --iface eth0` 换成 `--backend sim`，或用 `sim2sim.py` / `flip_deploy_eval.py`。
 
 **注意：** 追踪器的输入里有参考动作，所以还需要 `motions/*.npz`（起身、舞蹈、后空翻片段）。
-这些动作文件是从 LAFAN1 和 BONES-SEED 重定向得到的，受原数据集许可约束，目前不在公开仓库里；
-格式和生成方法见 [docs/DATA.md](../../docs/DATA.md)，可以用自己的动作按同样格式生成。
+这些文件在 [../motions](../motions) 里（从 LAFAN1 和 BONES-SEED 转换，按原许可使用）；
+格式和生成方法见 [docs/DATA.md](../../docs/DATA.md)，也可以用自己的动作按同样格式生成。
 
 ## 许可
 

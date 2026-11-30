@@ -375,7 +375,7 @@ MUJOCO_GL=egl python render_flip.py out.mp4 V10.onnx FLIP.onnx CLIPX.npz --cells
 
 ## 8. 权重和数据在哪
 
-部署用的 `flip.onnx` 已公开在 [deploy/policies](../deploy/policies)。动作数据（含 `backflip_002_A304_x.npz`）和训练快照不在公开仓库（BONES-SEED 许可），它们在私有仓库 `g1-supermimic-getup-data` 的 release `flip-v1` 里：
+部署用的 `flip.onnx` 已公开在 [deploy/policies](../deploy/policies)。按键 5 播放的 `backflip_002_A304_x.npz` 也已公开在 [deploy/motions](../deploy/motions)。其余后空翻数据和训练快照不在公开仓库（BONES-SEED 许可），在私有仓库 `g1-supermimic-getup-data` 的 release `flip-v1` 里：
 
 | 文件 | 内容 |
 |---|---|
