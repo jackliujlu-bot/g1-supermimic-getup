@@ -1,11 +1,14 @@
 # G1 SuperMimic：跳舞 + 摔倒后照真人动作自动起身 + 后空翻
 
+<p align="center">
+  <a href="results/videos/real_getup_dance.mp4"><img src="results/videos/real_getup_dance_preview.gif" width="280" alt="G1 真机：俯卧起身后跳舞"></a><br>
+  <b>真机实拍（2 倍速预览）</b>：俯卧 → 照真人动作撑地起身 → 站稳 → 按键跳舞。点图看原速视频 <a href="results/videos/real_getup_dance.mp4">real_getup_dance.mp4</a>（34 秒）
+</p>
+
 在 Unitree G1（29 自由度）上，用一个 SuperMimic 全身动作追踪器完成三件事：照着 LAFAN1 真人动作撑地起身、站立、跳舞。
-包括训练代码、仿真评测、真机部署代码、全部评测结果、训练曲线和踩坑记录。动作数据和权重受数据集许可约束，不在本仓库里，见下文「数据、权重和许可」。
+包括训练代码、仿真评测、真机部署代码、全部评测结果、训练曲线和踩坑记录。**部署权重（ONNX）已公开**，在 [deploy/policies](deploy/policies)；动作数据受数据集许可约束，不在本仓库里，见下文「数据、权重和许可」。
 
 最终版本是 **v10**（2026-11-26）。仿真里在四种地面上都能稳定起身；同一天在真机上测了 4 次（3 次仰卧、1 次俯卧），**4/4 成功**，每次约 11–12 秒站稳。
-
-**真机视频**：[results/videos/real_getup_dance.mp4](results/videos/real_getup_dance.mp4)（34 秒，按键演示模式：俯卧在软垫上 → 照真人动作撑地起身 → 站稳 → 按键跳舞；原视频去掉了音轨）。
 
 **后空翻（2026-11-26，新增）**：单独训练了一个后空翻策略，从 v10 热启动。部署时站稳后按 `5` 起跳，翻完自动切回 v10 站立。
 
@@ -91,11 +94,11 @@ bash stop_getup.sh         # 停止并把控制交还给宇树的 ai 服务
 
 ## 数据、权重和许可
 
-本仓库**不包含**任何动作数据和训练好的权重：
+本仓库包含**部署用的 ONNX 权重**（[deploy/policies](deploy/policies)：v10 追踪器、两个归位策略、后空翻策略，仅供研究和非商业用途），**不包含**动作数据和训练快照：
 
 * **BONES-SEED**（[bones-studio/seed](https://huggingface.co/datasets/bones-studio/seed)）：使用自定义许可（BONES-SEED License），需要在 Hugging Face 上同意条款后才能下载。训练用的 `pack_main` / `pack_v3`，以及 `deploy/motions/` 里的 3 支测试舞蹈和 `getup_supine.npz`，都是从它转换出来的。
 * **LAFAN1**：CC BY-NC-ND 4.0，不允许分发改编后的版本。起身动作 `lafan_prone/supine.npz` 是从它切出来并重定向到 G1 的。
-* **权重**是用以上数据训练的，能否公开还没有确认，所以也没有放进来。
+* **部署权重**（ONNX）是用以上数据训练的，2026-11-30 起公开在 [deploy/policies](deploy/policies)，使用时请遵守 LAFAN1（CC BY-NC-ND 4.0）和 BONES-SEED 的许可。训练快照（PyTorch checkpoint）仍只在私有仓库里。
 * 权重、数据包、训练日志和后空翻的全部快照放在私有仓库 `g1-supermimic-getup-data`，在它的 releases 里：`v10` 和 `flip-v1`。
 
 数据的来源、格式和用法见 [docs/DATA.md](docs/DATA.md)。自己生成数据：

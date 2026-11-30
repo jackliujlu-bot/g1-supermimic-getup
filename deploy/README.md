@@ -69,7 +69,7 @@ python sim2sim.py --getup policies/getup.onnx \
 在机器人上的目录结构（真机测试用的是 `~/supermimic_getup_v10_20261126`）：
 
 ```
-policies/tracker.onnx  settle_prone.onnx  settle_supine.onnx   # v10
+policies/tracker.onnx  settle_prone.onnx  settle_supine.onnx   # v10（本仓库 deploy/policies/ 里就有）
 policies/flip.onnx                                             # 后空翻专项策略，可选
 motions/lafan_prone.npz  lafan_supine.npz  <3 支舞>.npz
 motions/backflip_002_A304_x.npz                                # 可选，带过渡段的后空翻片段
