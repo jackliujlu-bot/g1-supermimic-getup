@@ -64,6 +64,8 @@ python sim2sim.py --getup policies/getup.onnx \
 
 ## 演示模式：键盘控制 3 支舞 + 起身 + 后空翻（`--keypad`，2026-11-26 起使用）
 
+真机实拍：[results/videos/real_getup_dance.mp4](../results/videos/real_getup_dance.mp4)（俯卧起身 → 站稳 → 跳舞）。
+
 在机器人上的目录结构（真机测试用的是 `~/supermimic_getup_v10_20261126`）：
 
 ```
