@@ -1,0 +1,5 @@
+hard 22 / 22  (fell after rotating: 0, no rotation: 0)
+soft 22 / 22  (fell after rotating: 0, no rotation: 0)
+rough 21 / 22  (fell after rotating: 1, no rotation: 0)
+roughsoft 22 / 22  (fell after rotating: 0, no rotation: 0)
+hw mean: torque 2.44 sat 0.064 qd 1.04 impact 115.4bw | max: torque 8.91 qd 1.38 impact 678.0bw

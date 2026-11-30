@@ -200,8 +200,12 @@ class Sim:
       if push is not None:
         self.d.xfrc_applied[self.m.body("torso_link").id, :3] = push
       mujoco.mj_step(self.m, self.d)
-      self.peak_contact = max(self.peak_contact, self.ground_force())
+      gf = self.ground_force()
+      self.peak_contact = max(self.peak_contact, gf)
+      self._gf_sum = getattr(self, '_gf_sum', 0.0) + gf
     self.d.xfrc_applied[:] = 0
+    self.step_force = getattr(self, '_gf_sum', 0.0) / steps  # mean floor force over this 20 ms policy step
+    self._gf_sum = 0.0
     if self.fp_center is not None:
       self.fp_max = max(self.fp_max, self.extent())
       if not self._stood:  # only the get-up itself, not standing afterwards

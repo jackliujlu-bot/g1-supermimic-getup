@@ -1,0 +1,4 @@
+hard 31 / 33  (fell after rotating: 2, no rotation: 0)
+soft 31 / 33  (fell after rotating: 2, no rotation: 0)
+rough 27 / 33  (fell after rotating: 0, no rotation: 6)
+roughsoft 20 / 33  (fell after rotating: 1, no rotation: 12)

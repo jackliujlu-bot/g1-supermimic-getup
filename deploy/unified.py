@@ -111,7 +111,10 @@ class RefTimeline:
     return self.label[self.t]
 
   def window(self):
-    idx = np.minimum(self.t + STRIDE * np.arange(NGOAL), len(self.q) - 1)
+    # the policy acting at step t was trained on reference frames t+1, t+1+STRIDE, ... (mjlab's motion command
+    # has already advanced when the goal is observed). Using t here lags the reference by one frame (20 ms):
+    # harmless for dances, but it breaks fast motions such as a backflip (goal parity check 2026-11-26).
+    idx = np.minimum(self.t + 1 + STRIDE * np.arange(NGOAL), len(self.q) - 1)
     return self.q[idx], self.qd[idx], self.quat[idx]
 
   def advance(self):
@@ -177,7 +180,8 @@ class UnifiedSupervisor:
                dances: dict[str, dict], stand_q: np.ndarray | None = None, dt: float = 0.02,
                human_tilt_deg: float = 180.0, fall_tilt_deg: float = 50.0, fall_hold: int = 3,
                blend_s: float = 1.0, settle_timeout_s: float = 8.0, diverge_rms: float = 0.5,
-               fallback: str = "v3", settle_tol: float = 0.30):
+               fallback: str = "v3", settle_tol: float = 0.30, manual_getup: bool = False,
+               max_blend_qd: float = 0.8, max_blend_s: float = 2.5):
     self.getup, self.tracker, self.routines, self.dances, self.dt = getup, tracker, routines, dances, dt
     self.stand_q = routines[0].clip["q"][-1].copy() if stand_q is None else stand_q
     self.stand_quat = routines[0].clip["quat"][-1].copy()
@@ -187,6 +191,15 @@ class UnifiedSupervisor:
     self.settle_timeout = int(settle_timeout_s / dt)
     self.diverge_rms = diverge_rms
     self.fallback, self.settle_tol = fallback, settle_tol
+    # manual_getup (keypad mode): a fall while standing / dancing does NOT start a get-up; the controller
+    # damps and waits for the operator's get-up key. Failed attempts during a get-up still retry.
+    self.manual_getup = manual_getup
+    self.max_blend_qd, self.max_blend_s = max_blend_qd, max_blend_s
+    # optional backflip: a separate flip policy plays one transition clip (stand -> blend -> backflip -> blend
+    # -> stand, training/tools/flip_transitions.py) and hands back to the tracker at the standing pose
+    self.flip_pol: TrackerPolicy | None = None
+    self.flip_clip: dict | None = None
+    self._flip_active = False
     self.wants_damp = False  # fallback="damp": the controller should switch to damping
     self.tl = RefTimeline()
     self.cur: SettleRoutine = routines[0]
@@ -247,6 +260,7 @@ class UnifiedSupervisor:
 
   def _start_track_getup(self, s, last_action):
     """Reference: 1 s blend from the robot's actual pose to the clip's first frame, then the clip."""
+    self._flip_active = False
     self.tl.reset_pose(s.q.astype(np.float64), s.quat.astype(np.float64), label="getup_blend")
     self.tl.append_blend(self.cur.clip["q"][0], self.cur.clip["quat"][0], self.blend_s, label="getup_blend")
     self.tl.append_clip(self.cur.clip)
@@ -261,6 +275,7 @@ class UnifiedSupervisor:
 
   def _start_track_stand(self, s, last_action):
     """From wherever the robot is (standing, after v3): blend from the current pose to the stand pose."""
+    self._flip_active = False
     q_now = s.q.astype(np.float64)
     self.tl.reset_pose(q_now, s.quat.astype(np.float64), label="blend")
     self.tl.append_blend(self.stand_q, self.stand_quat, self.blend_s, label="stand")
@@ -271,6 +286,11 @@ class UnifiedSupervisor:
     """Fell / get-up failed. A fresh fall starts a new series of attempts; a failed attempt (settle stuck,
     get-up clip diverged) retries with the OTHER routine (supine <-> prone: e.g. arm trapped under the
     body on a soft uneven floor, sim2sim 2026-11-26), up to max_attempts, then the fallback (damp)."""
+    if why == "fall_detected" and self.manual_getup and not self._getting_up:
+      self.events.append((self.time, "fall_detected->DAMP (manual get-up: waiting for the get-up key)"))
+      self.wants_damp = True
+      self.mode = "FAILED"
+      return
     if why == "fall_detected":
       self._attempts = 0
     if self.eligible(s) and self._attempts < self.max_attempts:
@@ -294,15 +314,38 @@ class UnifiedSupervisor:
             f"dq={np.abs(s.q - ref).max():.2f} qd={np.abs(s.qd).max():.2f}")
 
   # ---- commands
+  @property
+  def _getting_up(self) -> bool:
+    """Inside a get-up (settle, get-up clip, or the stand after it before it is stable)."""
+    return self.mode in ("SETTLE", "GETUP") or (self.mode == "TRACK" and self.recovering())
+
+  def _blend_time(self, q_from, q_to) -> float:
+    """Reference blend long enough that no joint moves faster than max_blend_qd (stand <-> dance start
+    differ by up to ~1.2 rad at the shoulders): 1 s minimum, max_blend_s maximum."""
+    return float(np.clip(np.abs(np.asarray(q_to) - np.asarray(q_from)).max() / self.max_blend_qd,
+                         self.blend_s, self.max_blend_s))
+
   def request_dance(self, name: str, s: RobotState) -> bool:
     if not self.idle or self.stable_ticks < int(1.0 / self.dt):
       return False
     clip = self.dances[name]
     self.tl.truncate()
-    self.tl.append_blend(clip["q"][0], clip["quat"][0], self.blend_s, label="blend")
+    self.tl.append_blend(clip["q"][0], clip["quat"][0], self._blend_time(self.stand_q, clip["q"][0]), label="blend")
     self.tl.append_clip(clip, label="dance:" + name)
-    self.tl.append_blend(self.stand_q, self.stand_quat, self.blend_s, label="stand")
+    self.tl.append_blend(self.stand_q, self.stand_quat, self._blend_time(clip["q"][-1], self.stand_q), label="stand")
     self.events.append((self.time, f"dance:{name}"))
+    return True
+
+  def request_flip(self, s: RobotState) -> bool:
+    """Backflip from standing still (same conditions as a dance). The flip policy takes over until the
+    transition clip ends at the standing pose, then the tracker takes back over."""
+    if self.flip_pol is None or not self.idle or self.stable_ticks < int(1.0 / self.dt):
+      return False
+    self.tl.truncate()
+    self.tl.append_clip(self.flip_clip, label="flip")
+    self.flip_pol.start(s, self.tl, last_action=self.tracker.last_action)
+    self._flip_active = True
+    self.events.append((self.time, "flip:start"))
     return True
 
   def stop_dance(self) -> bool:
@@ -359,7 +402,8 @@ class UnifiedSupervisor:
     elif self.mode == "TRACK":
       ref_up = _tilt_deg(self.tl.quat[self.tl.t]) < 30
       self._tilted = self._tilted + 1 if (ref_up and self.upright_cos(s) < self.cos_fall) else 0
-      bad = float(np.sqrt(np.mean((s.q - self.tl.q[self.tl.t]) ** 2))) > self.diverge_rms
+      bad = (float(np.sqrt(np.mean((s.q - self.tl.q[self.tl.t]) ** 2))) > self.diverge_rms
+             and self.tl.cur_label != "flip")  # a flip lags its fast reference in the air; falls use the tilt check
       self._bad = self._bad + 1 if bad else 0
       # during the get-up clip the robot may lag the reference a little: require a longer tilt
       hold = self.fall_hold if not self.tl.cur_label.startswith("getup") else 25
@@ -406,7 +450,12 @@ class UnifiedSupervisor:
         tgt = (1 - w) * self._hold_from + w * self.cur.q_t
         self._hold += 1
     elif self.mode == "TRACK":
-      tgt = self.tracker.act(s, self.tl)
+      if self._flip_active and self.tl.at_end:  # flip clip done, standing at the stand pose: back to the tracker
+        self.tracker.start(s, self.tl, last_action=self.flip_pol.last_action)
+        self._flip_active = False
+        self.tl.label[-1] = "stand"
+        self.events.append((self.time, "flip:done->TRACK:stand"))
+      tgt = (self.flip_pol if self._flip_active else self.tracker).act(s, self.tl)
       ref_q = self.tl.q[self.tl.t]
       holding = self.tl.at_end and self.tl.cur_label == "stand"
       # the tracker keeps making small balance corrections while standing: looser velocity limits
@@ -437,7 +486,7 @@ def unified_pairs(args):
 STAND_CLIP = os.environ.get("G1_STAND_CLIP") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "motions", "lafan_prone.npz")
 
 
-def build_unified(getup_onnx, tracker_onnx, routines, dance_clips, stand_clip=STAND_CLIP, **kw):
+def build_unified(getup_onnx, tracker_onnx, routines, dance_clips, stand_clip=STAND_CLIP, flip=None, **kw):
   """routines: list of (settle_onnx, getup_clip_npz); dance_clips: dict name -> clip npz path.
   stand_clip: the common standing pose is this clip's last frame (the BONES get-up ends in a neutral
   stance, the LAFAN ones in splayed human stances); None = the first routine's clip end."""
@@ -455,4 +504,7 @@ def build_unified(getup_onnx, tracker_onnx, routines, dance_clips, stand_clip=ST
     r.settle.act(s0); r.settle.reset()
   tl = RefTimeline(); tl.reset_pose(DEFAULT_Q.astype(np.float64), np.array([1.0, 0, 0, 0]))
   sup.tracker.start(s0, tl); sup.tracker.act(s0, tl)
+  if flip:  # (flip_onnx, transition_clip_npz)
+    sup.flip_pol, sup.flip_clip = TrackerPolicy(flip[0]), load_clip(flip[1])
+    sup.flip_pol.start(s0, tl); sup.flip_pol.act(s0, tl)
   return sup

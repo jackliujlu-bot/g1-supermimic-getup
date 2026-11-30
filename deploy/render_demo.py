@@ -13,6 +13,7 @@ ap.add_argument("out"); ap.add_argument("u", nargs=5)
 ap.add_argument("--cells", nargs="+", required=True)
 ap.add_argument("--limit", type=float, default=40.0)
 ap.add_argument("--cols", type=int, default=3)
+ap.add_argument("--no-push", action="store_true", help="dances without the mid-dance shove")
 a = ap.parse_args()
 FL = {"hard": (None, None), "soft": (1.0, None), "rough": (None, 0.015), "roughsoft": (0.6, 0.015)}
 H, W = 360, 400
@@ -28,7 +29,7 @@ for c in a.cells:
   S.TERRAIN_SEED = seed
   fr = []
   if scen.startswith("dance="):
-    res = S.run_dance(None, scen[6:], seed, push=True, frames=fr)
+    res = S.run_dance(None, scen[6:], seed, push=not a.no_push, frames=fr)
   else:
     res = S.run_boot(scen, None, seed, limit_s=a.limit, frames=fr)
   S.TERRAIN_SEED = seed

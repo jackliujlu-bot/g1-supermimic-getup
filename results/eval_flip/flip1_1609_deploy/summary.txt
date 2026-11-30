@@ -1,0 +1,4 @@
+hard 11 / 11  (fell after rotating: 0, no rotation: 0)
+soft 10 / 11  (fell after rotating: 1, no rotation: 0)
+rough 11 / 11  (fell after rotating: 0, no rotation: 0)
+roughsoft 11 / 11  (fell after rotating: 0, no rotation: 0)

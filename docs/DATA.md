@@ -118,6 +118,9 @@ print(names[i], (e - s) / 50, "s")
 | 混合动作评测 | [training/eval_lists/eval_clips.txt](../training/eval_lists/eval_clips.txt)（494 段） | 同上，早期阶段用 |
 | sim2sim 起身评测 | `lafan_{prone,supine}.npz` | `sim2sim.py --unified TRACKER SETTLE_P lafan_prone.npz SETTLE_S lafan_supine.npz` |
 | sim2sim 跳舞 + 推倒 | `deploy/motions/` 的 3 支舞 | `--dance motions/<舞>.npz` |
+| 后空翻训练（flip1 / flip2_flat） | `pack_flipft`：22 段平滑后的后空翻 + 20 份 4 s 站立片段 | `PACK=pack_flipft bash tools/train_v3b.sh ...`，详见 [BACKFLIP.md](BACKFLIP.md) |
+| 后空翻训练（flip3，最终版） | `pack_flipxft`：22 段带部署过渡段的后空翻 + 10 份站立片段（32 段 / 313 s） | 同上 |
+| 后空翻评测 | `data/flips_final/`（不带过渡段）、`data/flipx_final/*_x.npz`（带过渡段） | `flip_eval.py`、`flip_deploy_eval.py`，只用 11 段原始动作，不用镜像 |
 | 部署（真机） | `deploy/motions/lafan_{prone,supine}.npz` | 第一帧 = SETTLE 的目标；整段 = 起身参考动作；`lafan_prone` 最后一帧 = 统一站姿（`G1_STAND_CLIP` 可以改） |
 
 评测清单里的路径是相对工作区 `$W` 的（`data/bones50/clips/...`），使用前要先生成 `data/bones50/clips`，或者把路径改成你的位置。
@@ -134,6 +137,27 @@ print(names[i], (e - s) / 50, "s")
 | `getup_supine.npz` | BONES-SEED 起身片段 | 旧站姿（已不用）；pack_v3 里有 400 份副本 |
 
 只测起身的话，只需要前两个。
+
+### 真机演示模式（`start_show.sh`）用到的动作
+
+| 文件 | 来源 | 用途 |
+|---|---|---|
+| `dance_hiphop_box_step_R_loop_003__A321.npz` | BONES-SEED | 按键 1 |
+| `dance_freedom_wheels_001__A466.npz` | BONES-SEED | 按键 2 |
+| `victory_dance_macarena_change_direction_R_001__A321.npz` | BONES-SEED | 按键 3 |
+| `backflip_002_A304_x.npz` | BONES-SEED `flip_360_002__A304`，经过平滑并加了过渡段 | 按键 5，配合 `policies/flip.onnx` |
+
+### 后空翻数据的处理流程
+
+```
+bones50/clips/**/flip_360_*.npz（22 段，含镜像）
+  └─ flip_prepare.py：做最小高斯平滑，峰值关节速度 ≤ 0.9 × 空载转速；跳过 hero_landing  -> flips_smooth/
+      └─ fix_and_pack.py -> pack_flips/ -> 拆回单段 -> flips_final/
+          ├─ pack_finetune.py + 站立片段 ×20 -> pack_flipft/       （flip1、flip2_flat）
+          └─ flip_transitions.py：站姿 1 s → 过渡 1.5 s → 后空翻 → 过渡 1.5 s → 站姿 2 s -> flipx/
+              └─ fix_and_pack.py -> pack_flipx/ -> 拆回单段 -> flipx_final/
+                  └─ pack_finetune.py + 站立片段 ×10 -> pack_flipxft/  （flip3）
+```
 
 ## 6. 注意事项
 

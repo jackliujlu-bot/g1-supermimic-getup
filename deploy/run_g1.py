@@ -64,6 +64,7 @@ class SimBackend:
     if settle:
       self.sim.settle_passive(1.5)
     self.cmd = ("damp", None, None, None)
+    self.push_left = 0  # sim-only test: script key 'p' = 900 N shove on the torso for 0.2 s
 
   def read(self):
     return self.sim.state(), time.time(), 0
@@ -71,6 +72,9 @@ class SimBackend:
   def write(self, q_tgt, kp, kd):
     q = self.sim.d.qpos[7:]
     qd = self.sim.d.qvel[6:]
+    torso = self.sim.m.body("torso_link").id
+    self.sim.d.xfrc_applied[torso, :3] = [900.0, 0.0, 0.0] if self.push_left > 0 else 0.0
+    self.push_left = max(0, self.push_left - 1)
     for _ in range(4):
       q = self.sim.d.qpos[7:]
       qd = self.sim.d.qvel[6:]
@@ -256,6 +260,13 @@ def main():
                        "one or more pairs SETTLE_ONNX GETUP_CLIP (e.g. a face-down and a face-up get-up; the "
                        "pair whose lying pose is closest to the robot's body orientation is used). "
                        "--dance then takes motion clips (.npz) instead of per-dance ONNX files")
+  ap.add_argument("--keypad", action="store_true",
+                  help="operator mode (unified only): keys 1..N = dance N (only while standing idle), "
+                       "4 or G = get up / engage (only while damped), anything during a dance or get-up is "
+                       "ignored, a fall -> damping until the get-up key. Remote: UP/RIGHT/DOWN = dance 1/2/3, "
+                       "LEFT or START/A = get up. Damping (x, space, R2, L2+B) always works.")
+  ap.add_argument("--flip", nargs=2, default=None, metavar=("FLIP_ONNX", "FLIP_CLIP"),
+                  help="unified only: backflip policy + its transition clip; key 5 = backflip (only while standing still)")
   ap.add_argument("--sim-start", default="supine")
   ap.add_argument("--script", default="", help="sim only: scripted keys 't:key,t:key' e.g. '0:g,12:1'")
   ap.add_argument("--duration", type=float, default=0, help="sim only: stop after N s")
@@ -280,7 +291,8 @@ def main():
   def make_sup():
     if a.unified:
       return build_unified(a.getup if a.v3 else None, a.unified[0], unified_pairs(a.unified), dances, dt=DT,
-                           human_tilt_deg=a.human_tilt, fallback=a.fallback)
+                           human_tilt_deg=a.human_tilt, fallback=a.fallback, manual_getup=a.keypad,
+                           flip=tuple(a.flip) if a.flip else None)
     human = HumanGetup(*a.human, max_tilt_deg=a.human_tilt) if a.human else None
     return Supervisor(GetupPolicy(a.getup), dances, dt=DT, human=human)
 
@@ -345,12 +357,39 @@ def _loop(a, be, sup, make_sup, dances, keys, script, log):
           cmds.append("x")
       if pressed & (START | A):
         cmds.append("g")
-      if pressed & R1 and dances:
+      if a.keypad:
+        for btn, k in ((UP, "1"), (RIGHT, "2"), (DOWN, "3"), (LEFT, "4")):
+          if pressed & btn:
+            cmds.append(k)
+      elif pressed & R1 and dances:
         dance_cycle = dance_cycle % len(dances) + 1
         cmds.append(str(dance_cycle))
-      if pressed & L1:
+      if pressed & L1 and not a.keypad:
         cmds.append("s")
+    if a.keypad:  # operator keypad: 4 = get up (engage), 1..N = dance, everything else while busy = ignored
+      cmds = [("g" if c == "4" else c) for c in cmds]
+      cmds = [("x" if c in (" ", "space", "0") else c) for c in cmds]
+    if a.backend == "sim" and "p" in cmds:
+      be.push_left = 10
+      print(f"[{now:6.2f}] (sim) shove 900 N")
     for c in cmds:
+      if c == "5":
+        if mode == "RUN" and getattr(sup, "flip_pol", None) is not None and sup.request_flip(s):
+          print(f"[{now:6.2f}] BACKFLIP: started")
+        else:
+          print(f"[{now:6.2f}] backflip ignored ({'no flip policy loaded' if getattr(sup, 'flip_pol', None) is None else ('damped' if mode == 'DAMP' else 'not standing still')})")
+        continue
+      if a.keypad and c == "g" and mode == "RUN":
+        print(f"[{now:6.2f}] get-up key ignored ({'getting up' if sup.recovering() else 'standing / dancing'})")
+        continue
+      if a.keypad and c in dances and mode == "RUN" and not sup.idle:
+        print(f"[{now:6.2f}] dance {c} ignored (busy: {sup.tl.cur_label if len(sup.tl.q) else sup.mode})")
+        continue
+      if a.keypad and c in dances and mode == "DAMP":
+        print(f"[{now:6.2f}] dance {c} ignored (damped: press 4 to get up first)")
+        continue
+      if a.keypad and c == "s":
+        continue
       if c in ("q", "x"):
         mode = "DAMP"
         print(f"[{now:6.2f}] DAMPING")
@@ -377,7 +416,10 @@ def _loop(a, be, sup, make_sup, dances, keys, script, log):
       n_ev = len(sup.events)
       tgt = sup.step(s)
       if getattr(sup, "wants_damp", False):
-        print(f"[{now:6.2f}] human-style get-up failed ({sup.events[-1][1]}) -> DAMPING (fallback=damp)")
+        if a.keypad and sup.events and sup.events[-1][1].startswith("fall_detected"):
+          print(f"[{now:6.2f}] FELL -> DAMPING. press 4 to get up")
+        else:
+          print(f"[{now:6.2f}] human-style get-up failed ({sup.events[-1][1]}) -> DAMPING (fallback=damp)")
         mode = "DAMP"
         tgt = s.q.copy()
       if not np.all(np.isfinite(tgt)):

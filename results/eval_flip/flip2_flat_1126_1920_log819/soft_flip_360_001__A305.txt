@@ -1,0 +1,5 @@
+/path/to/workspace/supermimic/.venv/lib/python3.13/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+flip_360_001__A305.npz                   seed 5000: FLIP rot   -397  tq 6.62 sat 0.214 qd 1.16 impact 5.2bw
+flip_360_001__A305.npz                   seed 5001: fell rot   -717  tq 5.98 sat 0.289 qd 1.14 impact 5.5bw
+FLIPS soft=1.0 terrain=None: 1/2

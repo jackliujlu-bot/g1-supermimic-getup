@@ -1,9 +1,16 @@
-# G1 SuperMimic：跳舞 + 摔倒后照真人动作自动起身
+# G1 SuperMimic：跳舞 + 摔倒后照真人动作自动起身 + 后空翻
 
 在 Unitree G1（29 自由度）上，用一个 SuperMimic 全身动作追踪器完成三件事：照着 LAFAN1 真人动作撑地起身、站立、跳舞。
 包括训练代码、仿真评测、真机部署代码、全部评测结果、训练曲线和踩坑记录。动作数据和权重受数据集许可约束，不在本仓库里，见下文「数据、权重和许可」。
 
 最终版本是 **v10**（2026-11-26）。仿真里在四种地面上都能稳定起身；同一天在真机上测了 4 次（3 次仰卧、1 次俯卧），**4/4 成功**，每次约 11–12 秒站稳。
+
+**后空翻（2026-11-26，新增）**：单独训练了一个后空翻策略，从 v10 热启动。部署时站稳后按 `5` 起跳，翻完自动切回 v10 站立。
+
+* 仿真结果（按部署流程，留出随机种子）：选定动作在硬地、软垫、不平地砖、不平+软四种地面上各 20/20。
+* **还没有在真机上测过。**
+* 完整复现步骤、评测结果、踩坑记录和风险说明见 **[docs/BACKFLIP.md](docs/BACKFLIP.md)**。
+* 视频：[results/videos/backflip_v1.mp4](results/videos/backflip_v1.mp4)。
 
 演示视频：[results/videos/demo_v10.mp4](results/videos/demo_v10.mp4)（5 种躺姿在 4 种地面起身 + 软垫上跳舞被推倒后起身）、[results/videos/stand_compare.mp4](results/videos/stand_compare.mp4)（站立抖动对比）。
 
@@ -11,7 +18,7 @@
 
 | | 硬地 | 软垫 | 不平地砖 | 不平 + 软 |
 |---|---|---|---|---|
-| 起身（5 种躺姿 × 6 次） | 30/30 | 30/30 | 27/30 | 29/30 |
+| 起身（5 种躺姿 × 6 次） | 30/30 | 30/30 | 27/30（修复参考晚一帧后 28/30） | 29/30 |
 | 起身后站稳（关节摆动 ≤ 5°） | 30/30 | 30/30 | 30/30 | 28/30 |
 | 跳舞中被推倒后自己起来 | 18/18 | 18/18 | 18/18 | — |
 
@@ -50,9 +57,22 @@
 | [reports](reports) | 早期阶段（11-23 到 11-24）的报告、视频、真机日志 |
 | [docs/TRAINING.md](docs/TRAINING.md) | **复现步骤**：每一步的完整命令和版本历史 |
 | [docs/DATA.md](docs/DATA.md) | **数据说明**：数据从哪来、怎么处理、格式（单段和打包）、训练/评测/部署各用了哪些数据 |
-| [docs/PITFALLS.md](docs/PITFALLS.md) | **踩坑记录**：25 个坑，每个写了现象、原因、怎么解决 |
+| [docs/PITFALLS.md](docs/PITFALLS.md) | **踩坑记录**：32 个坑，每个写了现象、原因、怎么解决 |
+| [docs/BACKFLIP.md](docs/BACKFLIP.md) | **后空翻**：数据准备 → 训练 → 评测 → 部署的全部命令、结果和风险 |
+| [results/eval_flip](results/eval_flip) | 后空翻的全部评测原始输出 |
 | [results/training_curves](results/training_curves) | 每次训练的逐轮指标（CSV）和 v10 链路的训练曲线图 |
 | [docs/README_earlier_stages.md](docs/README_earlier_stages.md) | 早期方案（v3 PPO 起身 + 每支舞一个 ONNX）的说明 |
+
+## 真机演示模式（3 支舞 + 起身 + 后空翻，键盘控制）
+
+```bash
+# 从电脑上：ssh -t unitree@<机器人IP> '~/supermimic_getup_v10_20261126/show.sh'
+# 1/2/3 = 跳舞（站稳时），4 = 起身（倒地/阻尼时），5 = 后空翻（站稳时，需放入 flip.onnx），空格 = 阻尼急停
+```
+
+* 跳舞、起身、后空翻进行中，按其它键都不起作用；摔倒后自动进入阻尼，等你按 4。
+* 遥控器方向键：上/右/下 = 跳舞 1/2/3，左 = 起身（真机上还没验证）。
+* 详见 [deploy/README.md](deploy/README.md)。
 
 ## 真机部署（只测起身）
 
@@ -74,6 +94,7 @@ bash stop_getup.sh         # 停止并把控制交还给宇树的 ai 服务
 * **BONES-SEED**（[bones-studio/seed](https://huggingface.co/datasets/bones-studio/seed)）：使用自定义许可（BONES-SEED License），需要在 Hugging Face 上同意条款后才能下载。训练用的 `pack_main` / `pack_v3`，以及 `deploy/motions/` 里的 3 支测试舞蹈和 `getup_supine.npz`，都是从它转换出来的。
 * **LAFAN1**：CC BY-NC-ND 4.0，不允许分发改编后的版本。起身动作 `lafan_prone/supine.npz` 是从它切出来并重定向到 G1 的。
 * **权重**是用以上数据训练的，能否公开还没有确认，所以也没有放进来。
+* 权重、数据包、训练日志和后空翻的全部快照放在私有仓库 `g1-supermimic-getup-data`，在它的 releases 里：`v10` 和 `flip-v1`。
 
 数据的来源、格式和用法见 [docs/DATA.md](docs/DATA.md)。自己生成数据：
 

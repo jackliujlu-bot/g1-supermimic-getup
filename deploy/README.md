@@ -10,6 +10,8 @@
 |---|---|
 | `unified.py` | 参考动作时间线（起身片段、站立、过渡、舞蹈拼接成连续的一条）和状态机 |
 | `g1_stack.py` | 观测历史、ONNX 策略封装、旧方案的状态机（两种方案共用这份代码） |
+| `keypad.py` / `show.sh` / `start_show.sh` | 演示模式：键盘一键一个命令（见下文"演示模式"） |
+| `flip_deploy_eval.py` / `render_flip.py` | 后空翻按部署流程验收 / 渲染视频 |
 | `run_g1.py` | 真机主程序（unitree_sdk2py 低层接口，50 Hz），带安全层；`--backend sim` 可以在 MuJoCo 里空跑同一套控制循环 |
 | `sim2sim.py` / `hold_test.py` / `switch_test.py` | 验收测试（CPU MuJoCo）。仿真里加了噪声、1 拍延迟、PD 增益 ±10%、摩擦随机和电机转矩-转速曲线 |
 | `policies/unified/tracker.onnx` | SuperMimic 跟踪器，参考动作作为输入。权重和跳舞用的完全相同 |
@@ -59,6 +61,41 @@ python sim2sim.py --getup policies/getup.onnx \
 ```
 
 注意：如果舞蹈里有躯干倾斜超过 50° 的动作（下腰、趴地），会被误判成摔倒。这类舞蹈要先调整摔倒判定再上机。
+
+## 演示模式：键盘控制 3 支舞 + 起身 + 后空翻（`--keypad`，2026-11-26 起使用）
+
+在机器人上的目录结构（真机测试用的是 `~/supermimic_getup_v10_20261126`）：
+
+```
+policies/tracker.onnx  settle_prone.onnx  settle_supine.onnx   # v10
+policies/flip.onnx                                             # 后空翻专项策略，可选
+motions/lafan_prone.npz  lafan_supine.npz  <3 支舞>.npz
+motions/backflip_002_A304_x.npz                                # 可选，带过渡段的后空翻片段
+unified.py g1_stack.py run_g1.py keypad.py start_show.sh show.sh stop_getup.sh g1_joint_params.json
+```
+
+```bash
+# 一条命令：启动控制器（启动后是阻尼状态），然后打开键盘
+ssh -t unitree@<机器人IP> '~/supermimic_getup_v10_20261126/show.sh'
+# 停止（站着的机器人会软倒，先扶住或先按空格进入阻尼）
+ssh unitree@<机器人IP> '~/supermimic_getup_v10_20261126/stop_getup.sh'
+```
+
+| 键 | 动作 | 什么时候有效 |
+|---|---|---|
+| 1 / 2 / 3 | 跳舞 1 / 2 / 3 | 站稳且空闲时；跳舞、起身、后空翻进行中按了也没用 |
+| 4 | 起身 | 阻尼或倒地时 |
+| 5 | 后空翻 | 站稳 ≥ 1 s 且空闲时；需要放好 `policies/flip.onnx` 和 `motions/backflip_002_A304_x.npz`，`start_show.sh` 会自动加上 `--flip` |
+| 空格 / x | 阻尼（急停） | 任何时候 |
+| q | 关闭键盘 | 控制器继续运行，遥控器仍然可用 |
+
+* 摔倒后进入阻尼，等你按 4。
+* 起身后直接按 1：会先从站姿平滑过渡到舞蹈的预备姿态。过渡时长按最大关节角差 / 0.8 rad/s 计算，限制在 1–2.5 s。
+* 遥控器：上 / 右 / 下 = 跳舞 1 / 2 / 3，左 = 起身，R2 或 L2+B = 阻尼。方向键在真机上还没验证。后空翻不映射到遥控器，避免误触。
+* 键盘通过 `cmds.txt` 把命令传给控制器（`tail -f cmds.txt | run_g1.py`）。
+* 仿真里可以用 `--backend sim --script "0.5:4,16:5,40:1"` 按时间自动按键；`p` 键会在仿真里推一下机器人（900 N）。
+
+后空翻的原理、评测和风险见 [../docs/BACKFLIP.md](../docs/BACKFLIP.md)。**第一次在真机上翻，务必在软垫上并挂好保护绳。**
 
 ## 安全层（`run_g1.py` 内，始终开启）
 
